@@ -56,6 +56,7 @@ def tk3_flat_tracking_env_cfg(
   assert isinstance(motion_cmd, MotionCommandCfg)
   # Supply the motion explicitly with --motion-file when training or playing.
   motion_cmd.motion_file = ""
+  motion_cmd.adaptive_kernel_size = 5
   motion_cmd.anchor_body_name = "pelvis"
   motion_cmd.body_names = (
     "pelvis",
