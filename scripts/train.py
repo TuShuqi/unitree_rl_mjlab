@@ -13,11 +13,12 @@ import tyro
 from mjlab.envs import ManagerBasedRlEnv, ManagerBasedRlEnvCfg
 from mjlab.rl import MjlabOnPolicyRunner, RslRlBaseRunnerCfg, RslRlVecEnvWrapper
 from mjlab.tasks.registry import list_tasks, load_env_cfg, load_rl_cfg, load_runner_cls
-from mjlab.tasks.tracking.mdp import MotionCommandCfg
 from mjlab.utils.gpu import select_gpus
 from mjlab.utils.os import dump_yaml, get_checkpoint_path
 from mjlab.utils.torch import configure_torch_backends
 from mjlab.utils.wrappers import VideoRecorder
+
+from src.tasks.tracking.mdp import MotionCommandCfg
 
 
 @dataclass(frozen=True)
@@ -67,19 +68,15 @@ def run_train(task_id: str, cfg: TrainConfig, log_dir: Path) -> None:
   )
 
   if is_tracking_task:
+    motion_cmd = cfg.env.commands["motion"]
+    assert isinstance(motion_cmd, MotionCommandCfg)
     if not cfg.motion_file:
-      raise ValueError("For tracking tasks, --motion-file must be set ...")
+      raise ValueError("Tracking tasks require --motion-file /path/to/motion.npz.")
     motion_path = Path(cfg.motion_file).expanduser().resolve()
     if not motion_path.exists():
       raise FileNotFoundError(f"Motion file not found: {motion_path}")
-    motion_cmd = cfg.env.commands["motion"]
-    assert isinstance(motion_cmd, MotionCommandCfg)
     motion_cmd.motion_file = str(motion_path)
     print(f"[INFO] Using motion file: {motion_cmd.motion_file}")
-
-    # Check if motion_file is already set (e.g., via CLI --env.commands.motion.motion-file).
-    if motion_cmd.motion_file and Path(motion_cmd.motion_file).exists():
-      print(f"[INFO] Using local motion file: {motion_cmd.motion_file}")
 
   # Enable NaN guard if requested.
   if cfg.enable_nan_guard:
