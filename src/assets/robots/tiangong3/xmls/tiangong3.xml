@@ -3,7 +3,7 @@
      the locomotion controller. Deployment actuators and terrain are omitted so
      MJLab can attach its own actuators and scene. -->
 <mujoco model="tiangong3_29dof">
-  <compiler angle="radian" meshdir="../meshes" autolimits="true"
+  <compiler angle="radian" meshdir="../meshes_convex" autolimits="true"
             fusestatic="false" discardvisual="false"/>
 
   <!-- Match the passive joint damping used by the deployment MJCF. Armature

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import mujoco
 
-from mjlab.actuator import BuiltinPositionActuatorCfg
+from mjlab.actuator import BuiltinPositionActuatorCfg, DelayedActuatorCfg
 from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
 from mjlab.utils.os import update_assets
 from mjlab.utils.spec_config import CollisionCfg
@@ -15,7 +15,7 @@ from src import SRC_PATH
 TK3_XML: Path = (
   SRC_PATH / "assets" / "robots" / "tiangong3" / "xmls" / "tiangong3.xml"
 )
-TK3_MESH_DIR: Path = TK3_XML.parent.parent / "meshes"
+TK3_MESH_DIR: Path = TK3_XML.parent.parent / "meshes_convex"
 TK3_BASE_HEIGHT = 0.95
 
 assert TK3_XML.exists()
@@ -109,6 +109,19 @@ TK3_ACTUATORS = (
   TK3_ACTUATOR_WRIST,
 )
 
+# Delay Actuators
+TK3_DELAYED_ACTUATORS = tuple(
+    DelayedActuatorCfg(
+        base_cfg=actuator,
+        delay_target="position",
+        delay_min_lag=0,
+        delay_max_lag=4,
+        # 延迟由 reset event 采样，episode 内保持固定。
+        delay_hold_prob=1.0,
+    )
+    for actuator in TK3_ACTUATORS
+)
+
 
 # Initial state.
 HOME_KEYFRAME = EntityCfg.InitialStateCfg(
@@ -138,14 +151,14 @@ COLLISION_GEOM_PATTERN = r".*_collision(?:_[0-9]+)?$"
 
 FULL_COLLISION = CollisionCfg(
   geom_names_expr=(COLLISION_GEOM_PATTERN, FOOT_GEOM_PATTERN),
-  condim={FOOT_GEOM_PATTERN: 3, COLLISION_GEOM_PATTERN: 1},
+  condim=3,
   priority={FOOT_GEOM_PATTERN: 1},
   friction={FOOT_GEOM_PATTERN: (1.5,)},
 )
 
 
 TK3_ARTICULATION = EntityArticulationInfoCfg(
-  actuators=TK3_ACTUATORS,
+  actuators=TK3_DELAYED_ACTUATORS,
   soft_joint_pos_limit_factor=0.9,
 )
 

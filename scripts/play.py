@@ -12,7 +12,6 @@ import tyro
 from mjlab.envs import ManagerBasedRlEnv
 from mjlab.rl import MjlabOnPolicyRunner, RslRlVecEnvWrapper
 from mjlab.tasks.registry import list_tasks, load_env_cfg, load_rl_cfg, load_runner_cls
-from mjlab.utils.os import get_wandb_checkpoint_path
 from mjlab.utils.torch import configure_torch_backends
 from mjlab.utils.wrappers import VideoRecorder
 from mjlab.viewer import NativeMujocoViewer, ViserPlayViewer
@@ -35,9 +34,43 @@ class PlayConfig:
   viewer: Literal["auto", "native", "viser"] = "auto"
   no_terminations: bool = False
   """Disable all termination conditions (useful for viewing motions with dummy agents)."""
+  export_onnx: bool = True
+  """Export deployable ONNX after loading a trained checkpoint (cheer-beyondmimiclab style)."""
+  export_onnx_dir: str | None = None
+  """Optional export directory. Default: <checkpoint_dir>/exported."""
+  export_onnx_filename: str = "policy.onnx"
+  """ONNX filename written into the export directory."""
 
   # Internal flag used by demo script.
   _demo_mode: tyro.conf.Suppress[bool] = False
+
+
+def _export_play_onnx(
+  runner: MjlabOnPolicyRunner,
+  resume_path: Path,
+  cfg: PlayConfig,
+) -> Path | None:
+  """Export ONNX next to the loaded checkpoint, matching cheer play behavior."""
+  if not hasattr(runner, "export_deploy_onnx"):
+    print(
+      "[WARN] Runner does not implement export_deploy_onnx(); skip ONNX export."
+    )
+    return None
+
+  export_dir = (
+    Path(cfg.export_onnx_dir).expanduser().resolve()
+    if cfg.export_onnx_dir is not None
+    else resume_path.parent / "exported"
+  )
+  onnx_path = Path(
+    runner.export_deploy_onnx(
+      str(export_dir),
+      filename=cfg.export_onnx_filename,
+      checkpoint_path=str(resume_path),
+    )
+  )
+  print(f"[INFO]: Exported ONNX policy to: {onnx_path}")
+  return onnx_path
 
 
 def run_play(task_id: str, cfg: PlayConfig):
@@ -81,27 +114,12 @@ def run_play(task_id: str, cfg: PlayConfig):
   log_dir: Path | None = None
   resume_path: Path | None = None
   if TRAINED_MODE:
-    log_root_path = (Path("logs") / "rsl_rl" / agent_cfg.experiment_name).resolve()
-    if cfg.checkpoint_file is not None:
-      resume_path = Path(cfg.checkpoint_file)
-      if not resume_path.exists():
-        raise FileNotFoundError(f"Checkpoint file not found: {resume_path}")
-      print(f"[INFO]: Loading checkpoint: {resume_path.name}")
-    else:
-      if cfg.wandb_run_path is None:
-        raise ValueError(
-          "`wandb_run_path` is required when `checkpoint_file` is not provided."
-        )
-      resume_path, was_cached = get_wandb_checkpoint_path(
-        log_root_path, Path(cfg.wandb_run_path)
-      )
-      # Extract run_id and checkpoint name from path for display.
-      run_id = resume_path.parent.name
-      checkpoint_name = resume_path.name
-      cached_str = "cached" if was_cached else "downloaded"
-      print(
-        f"[INFO]: Loading checkpoint: {checkpoint_name} (run: {run_id}, {cached_str})"
-      )
+    if cfg.checkpoint_file is None:
+      raise ValueError("Trained play requires --checkpoint-file /path/to/model.pt.")
+    resume_path = Path(cfg.checkpoint_file).expanduser().resolve()
+    if not resume_path.exists():
+      raise FileNotFoundError(f"Checkpoint file not found: {resume_path}")
+    print(f"[INFO]: Loading checkpoint: {resume_path.name}")
     log_dir = resume_path.parent
 
   if cfg.num_envs is not None:
@@ -155,6 +173,11 @@ def run_play(task_id: str, cfg: PlayConfig):
       str(resume_path), load_cfg={"actor": True}, strict=True, map_location=device
     )
     policy = runner.get_inference_policy(device=device)
+
+    # Export ONNX for deployment (cheer-beyondmimiclab play.py behavior).
+    if cfg.export_onnx:
+      assert resume_path is not None
+      _export_play_onnx(runner, resume_path, cfg)
 
   # Handle "auto" viewer selection.
   if cfg.viewer == "auto":

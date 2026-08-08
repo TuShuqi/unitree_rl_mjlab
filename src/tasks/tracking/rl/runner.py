@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from typing import cast
 
 import torch
@@ -89,26 +90,55 @@ class MotionTrackingOnPolicyRunner(MjlabOnPolicyRunner):
       dynamo=False,
     )
 
-  def save(self, path: str, infos=None):
-    super().save(path, infos)
-    policy_path = path.split("model")[0]
-    filename = policy_path.split("/")[-2] + ".onnx"
-    self.export_motion_policy_to_onnx(policy_path, filename)
-    self.export_policy_to_onnx(policy_path, "policy.onnx")
-    run_name: str = (
-      wandb.run.name if self.logger.logger_type == "wandb" and wandb.run else "local"
-    )  # type: ignore[assignment]
-    metadata = get_base_metadata(self.env.unwrapped, run_name)
+  def get_deploy_metadata(self, checkpoint_path: str = "local") -> dict:
+    """Collect policy, environment, and source-motion deployment metadata."""
+    metadata = get_base_metadata(self.env.unwrapped, checkpoint_path)
     motion_term = cast(
       MotionCommand, self.env.unwrapped.command_manager.get_term("motion")
     )
+    motion_file = Path(motion_term.cfg.motion_file).expanduser().resolve()
+    time_step_total = int(motion_term.motion.time_step_total)
     metadata.update(
       {
+        "checkpoint_path": checkpoint_path,
+        "motion_file": str(motion_file),
+        "motion_name": motion_file.name,
+        "motion_length": time_step_total,
+        "time_step_total": time_step_total,
+        "motion_dt": float(self.env.unwrapped.step_dt),
         "anchor_body_name": motion_term.cfg.anchor_body_name,
         "body_names": list(motion_term.cfg.body_names),
       }
     )
-    attach_metadata_to_onnx(os.path.join(policy_path, filename), metadata)
+    return metadata
+
+  def export_deploy_onnx(
+    self,
+    export_dir: str,
+    filename: str = "policy.onnx",
+    checkpoint_path: str = "local",
+    verbose: bool = False,
+  ) -> str:
+    """Export motion-tracking policy ONNX with deploy metadata.
+
+    Matches cheer-beyondmimiclab play export: a single ``policy.onnx`` that
+    takes ``(obs, time_step)`` and returns actions plus motion references.
+    """
+    self.export_motion_policy_to_onnx(export_dir, filename, verbose=verbose)
+    onnx_path = os.path.join(export_dir, filename)
+    attach_metadata_to_onnx(onnx_path, self.get_deploy_metadata(checkpoint_path))
+    return onnx_path
+
+  def save(self, path: str, infos=None):
+    super().save(path, infos)
+    policy_path = path.split("model")[0]
+    filename = policy_path.split("/")[-2] + ".onnx"
+    run_name: str = (
+      wandb.run.name if self.logger.logger_type == "wandb" and wandb.run else "local"
+    )  # type: ignore[assignment]
+    self.export_deploy_onnx(policy_path, filename=filename, checkpoint_path=run_name)
+    # Keep a plain actor-only export for tools that only need actions.
+    self.export_policy_to_onnx(policy_path, "policy.onnx")
     if self.logger.logger_type in ["wandb"]:
       wandb.save(policy_path + filename, base_path=os.path.dirname(policy_path))
       if self.registry_name is not None:

@@ -3,9 +3,12 @@
 import math
 
 from mjlab.envs import ManagerBasedRlEnvCfg
+from mjlab.envs.mdp import dr
 from mjlab.envs.mdp.actions import JointPositionActionCfg
+from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.observation_manager import ObservationGroupCfg
 from mjlab.managers.reward_manager import RewardTermCfg
+from mjlab.managers.scene_entity_config import SceneEntityCfg
 from mjlab.sensor import ContactMatch, ContactSensorCfg
 
 import src.tasks.tracking.mdp as mdp
@@ -68,6 +71,14 @@ def tk3_flat_tracking_env_cfg(
     "asset_cfg"
   ].geom_names = FOOT_GEOM_PATTERN
   cfg.events["base_com"].params["asset_cfg"].body_names = ("pelvis",)
+  cfg.events["actuator_delay_reset"] = EventTermCfg(
+    mode="reset",
+    func=dr.sync_actuator_delays,
+    params={
+      "asset_cfg": SceneEntityCfg("robot"),
+      "lag_range": (0, 4),
+    },
+  )
 
   cfg.terminations["ee_body_pos"].params["body_names"] = (
     "ankle_roll_l_link",
