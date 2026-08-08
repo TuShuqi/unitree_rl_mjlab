@@ -43,6 +43,7 @@ def tk3_tracking_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
     save_interval=100,
     num_steps_per_env=24,
     max_iterations=500001,
-    logger="tensorboard",
+    logger="wandb",
+    wandb_project="tk3_tracking",
     clip_actions=100.0,
   )
