@@ -3,6 +3,7 @@
 import math
 
 from mjlab.envs import ManagerBasedRlEnvCfg
+from mjlab.envs.mdp import dr
 from mjlab.envs.mdp.actions import JointPositionActionCfg
 from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.observation_manager import ObservationGroupCfg
@@ -16,6 +17,7 @@ from src.assets.robots.tiangong3.tk3_constants import (
   DELAY_MAX_LAG,
   DELAY_MIN_LAG,
   FOOT_GEOM_PATTERN,
+  HAND_GEOM_PATTERN,
 )
 from src.tasks.tracking.mdp import MotionCommandCfg
 from src.tasks.tracking.tracking_env_cfg import make_tracking_env_cfg
@@ -71,9 +73,19 @@ def tk3_flat_tracking_env_cfg(
     "wrist_roll_r_link",
   )
 
-  cfg.events["foot_friction"].params[
-    "asset_cfg"
-  ].geom_names = FOOT_GEOM_PATTERN
+  cfg.events["foot_friction"].mode = "startup"
+  cfg.events["foot_friction"].params["asset_cfg"].geom_names = FOOT_GEOM_PATTERN
+  cfg.events["foot_friction"].params["ranges"] = (0.3, 1.8)
+  cfg.events["hand_friction"] = EventTermCfg(
+    mode="startup",
+    func=dr.geom_friction,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", geom_names=HAND_GEOM_PATTERN),
+      "operation": "abs",
+      "ranges": (0.2, 1.2),
+      "shared_random": True,
+    },
+  )
   cfg.events["base_com"].params["asset_cfg"].body_names = ("pelvis",)
   cfg.events["actuator_delay_reset"] = EventTermCfg(
     mode="reset",

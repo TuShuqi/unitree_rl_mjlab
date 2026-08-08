@@ -140,6 +140,7 @@ HOME_KEYFRAME = EntityCfg.InitialStateCfg(
 
 # Collision configuration.
 FOOT_GEOM_PATTERN = r"^foot_(left|right)_.*$"
+HAND_GEOM_PATTERN = r"^(left|right)_tcp_link_collision(?:_[0-9]+)?$"
 COLLISION_GEOM_PATTERN = r".*_collision(?:_[0-9]+)?$"
 
 FULL_COLLISION = CollisionCfg(
