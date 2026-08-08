@@ -14,6 +14,7 @@ from mjlab.sensor import ContactMatch, ContactSensorCfg
 import src.tasks.tracking.mdp as mdp
 from src.assets.robots import TK3_ACTION_SCALE, get_tk3_robot_cfg
 from src.assets.robots.tiangong3.tk3_constants import (
+  COLLISION_GEOM_PATTERN,
   DELAY_MAX_LAG,
   DELAY_MIN_LAG,
   FOOT_GEOM_PATTERN,
@@ -73,9 +74,62 @@ def tk3_flat_tracking_env_cfg(
     "wrist_roll_r_link",
   )
 
+  cfg.events["base_com"].params["asset_cfg"].body_names = ("pelvis",)
+
+  # Physics-consistent mass/inertia scale in [0.7, 1.3].
+  cfg.events["body_mass"] = EventTermCfg(
+    mode="startup",
+    func=dr.pseudo_inertia,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", body_names=(".*",)),
+      "alpha_range": (0.5 * math.log(0.7), 0.5 * math.log(1.3)),
+      "distribution": mdp.UNIFORM_MASS_SCALE_DISTRIBUTION,
+    },
+  )
+  cfg.events["joint_armature"] = EventTermCfg(
+    mode="startup",
+    func=dr.joint_armature,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", joint_names=(".*",)),
+      "operation": "scale",
+      "ranges": (0.7, 1.3),
+    },
+  )
+  cfg.events["pd_gains"] = EventTermCfg(
+    mode="startup",
+    func=dr.pd_gains,
+    params={
+      "kp_range": (0.8, 1.2),
+      "kd_range": (0.8, 1.2),
+      "distribution": "uniform",
+      "operation": "scale",
+    },
+  )
+  cfg.events["joint_friction"] = EventTermCfg(
+    mode="startup",
+    func=dr.joint_friction,
+    params={
+      "ranges": (0.001, 0.6),
+      "operation": "abs",
+    },
+  )
+  # Contact friction DR:
+  # 1) other collision geoms use the same range as Tiangong3-mjlab (0.1–1.0)
+  # 2) foot / hand then override with dedicated ground-contact ranges
+  cfg.events["other_friction"] = EventTermCfg(
+    mode="startup",
+    func=dr.geom_friction,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", geom_names=COLLISION_GEOM_PATTERN),
+      "operation": "abs",
+      "ranges": (0.1, 1.0),
+      "shared_random": True,
+    },
+  )
   cfg.events["foot_friction"].mode = "startup"
   cfg.events["foot_friction"].params["asset_cfg"].geom_names = FOOT_GEOM_PATTERN
   cfg.events["foot_friction"].params["ranges"] = (0.3, 1.8)
+  cfg.events["foot_friction"].params["shared_random"] = True
   cfg.events["hand_friction"] = EventTermCfg(
     mode="startup",
     func=dr.geom_friction,
@@ -86,7 +140,9 @@ def tk3_flat_tracking_env_cfg(
       "shared_random": True,
     },
   )
-  cfg.events["base_com"].params["asset_cfg"].body_names = ("pelvis",)
+  # mjlab 1.5.3 folds delay into ActuatorCfg and clears lag on reset, so we
+  # re-sample a shared 0–4 step command lag here (same intent as Tiangong3's
+  # MotionCommand.sync_actuator_delays path on older mjlab).
   cfg.events["actuator_delay_reset"] = EventTermCfg(
     mode="reset",
     func=mdp.sync_actuator_delays,
@@ -112,6 +168,14 @@ def tk3_flat_tracking_env_cfg(
     func=mdp.motion_joint_velocity_error_exp,
     weight=0.5,
     params={"command_name": "motion", "std": math.sqrt(5.0)},
+  )
+  cfg.rewards["raw_action_torque_limit"] = RewardTermCfg(
+    func=mdp.raw_action_torque_limit_penalty,
+    weight=-2.0,
+    params={
+      "action_name": "joint_pos",
+      "asset_cfg": SceneEntityCfg("robot", joint_names=(".*",)),
+    },
   )
 
   cfg.viewer.body_name = "waist_pitch_link"

@@ -6,12 +6,41 @@ from typing import TYPE_CHECKING
 
 import torch
 from mjlab.entity import Entity
+from mjlab.envs.mdp import dr
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 
 if TYPE_CHECKING:
   from mjlab.envs import ManagerBasedRlEnv
 
 _DEFAULT_ASSET_CFG = SceneEntityCfg("robot")
+
+
+def _sample_uniform_mass_scale_as_alpha(
+  lower: torch.Tensor,
+  upper: torch.Tensor,
+  shape: tuple[int, ...],
+  device: str,
+) -> torch.Tensor:
+  """Sample pseudo-inertia alpha values that produce uniform mass scales.
+
+  ``pseudo_inertia`` scales mass by ``exp(2 * alpha)``. Sampling alpha uniformly
+  would bias the resulting mass scale toward larger values; this helper samples
+  the mass scale uniformly in ``[exp(2*lower), exp(2*upper)]`` and converts back.
+  """
+  scale_lower = torch.exp(2.0 * lower)
+  scale_upper = torch.exp(2.0 * upper)
+  scale = (
+    torch.rand(shape, device=device, dtype=lower.dtype)
+    * (scale_upper - scale_lower)
+    + scale_lower
+  )
+  return 0.5 * torch.log(scale)
+
+
+UNIFORM_MASS_SCALE_DISTRIBUTION = dr.Distribution(
+  name="uniform_mass_scale",
+  sample=_sample_uniform_mass_scale_as_alpha,
+)
 
 
 def sync_actuator_delays(

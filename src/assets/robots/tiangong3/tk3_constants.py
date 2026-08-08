@@ -146,7 +146,8 @@ COLLISION_GEOM_PATTERN = r".*_collision(?:_[0-9]+)?$"
 FULL_COLLISION = CollisionCfg(
   geom_names_expr=(COLLISION_GEOM_PATTERN, FOOT_GEOM_PATTERN),
   condim=3,
-  priority={FOOT_GEOM_PATTERN: 1},
+  # Match Tiangong3-mjlab: every enabled collision geom has priority 1.
+  priority=1,
   friction={FOOT_GEOM_PATTERN: (1.5,)},
 )
 
