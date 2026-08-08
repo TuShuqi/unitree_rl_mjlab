@@ -93,7 +93,7 @@ TK3_ACTUATOR_ELBOW_YAW = _position_actuator(
   (r"elbow_yaw_[lr]_joint",), armature=0.1, effort_limit=25.0
 )
 TK3_ACTUATOR_WRIST = _position_actuator(
-  (r"wrist_(pitch|roll)_[lr]_joint",), armature=0.0236, effort_limit=25.0
+  (r"wrist_(pitch|roll)_[lr]_joint",), armature=0.0236, effort_limit=40.0
 )
 
 TK3_ACTUATORS = (
