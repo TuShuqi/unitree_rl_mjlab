@@ -3,13 +3,12 @@
 from pathlib import Path
 
 import mujoco
-
-from mjlab.actuator import BuiltinPositionActuatorCfg, DelayedActuatorCfg
+from mjlab.actuator import BuiltinPositionActuatorCfg
 from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
-from mjlab.utils.os import update_assets
 from mjlab.utils.spec_config import CollisionCfg
-from src import SRC_PATH
 
+from src import SRC_PATH
+from src.utils.assets import update_assets
 
 # MJCF and assets.
 TK3_XML: Path = (
@@ -46,6 +45,11 @@ NATURAL_FREQ = 5.0 * 2.0 * 3.1415926535
 DAMPING_RATIO = 2.0
 FRICTIONLOSS = 0.1
 
+# Command latency in physics timesteps. The lag is drawn once per episode by the
+# ``actuator_delay_reset`` event and held fixed, hence hold_prob=1.0.
+DELAY_MIN_LAG = 0
+DELAY_MAX_LAG = 4
+
 
 def _position_actuator(
   target_names_expr: tuple[str, ...],
@@ -60,6 +64,9 @@ def _position_actuator(
     effort_limit=effort_limit,
     armature=armature,
     frictionloss=FRICTIONLOSS,
+    delay_min_lag=DELAY_MIN_LAG,
+    delay_max_lag=DELAY_MAX_LAG,
+    delay_hold_prob=1.0,
   )
 
 
@@ -109,20 +116,6 @@ TK3_ACTUATORS = (
   TK3_ACTUATOR_WRIST,
 )
 
-# Delay Actuators
-TK3_DELAYED_ACTUATORS = tuple(
-    DelayedActuatorCfg(
-        base_cfg=actuator,
-        delay_target="position",
-        delay_min_lag=0,
-        delay_max_lag=4,
-        # 延迟由 reset event 采样，episode 内保持固定。
-        delay_hold_prob=1.0,
-    )
-    for actuator in TK3_ACTUATORS
-)
-
-
 # Initial state.
 HOME_KEYFRAME = EntityCfg.InitialStateCfg(
   pos=(0.0, 0.0, TK3_BASE_HEIGHT),
@@ -158,7 +151,7 @@ FULL_COLLISION = CollisionCfg(
 
 
 TK3_ARTICULATION = EntityArticulationInfoCfg(
-  actuators=TK3_DELAYED_ACTUATORS,
+  actuators=TK3_ACTUATORS,
   soft_joint_pos_limit_factor=0.9,
 )
 
@@ -185,7 +178,6 @@ for actuator in TK3_ACTUATORS:
 
 if __name__ == "__main__":
   import mujoco.viewer as viewer
-
   from mjlab.entity.entity import Entity
 
   robot = Entity(get_tk3_robot_cfg())

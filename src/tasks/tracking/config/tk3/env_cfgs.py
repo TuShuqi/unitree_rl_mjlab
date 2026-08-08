@@ -3,7 +3,6 @@
 import math
 
 from mjlab.envs import ManagerBasedRlEnvCfg
-from mjlab.envs.mdp import dr
 from mjlab.envs.mdp.actions import JointPositionActionCfg
 from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.observation_manager import ObservationGroupCfg
@@ -13,9 +12,14 @@ from mjlab.sensor import ContactMatch, ContactSensorCfg
 
 import src.tasks.tracking.mdp as mdp
 from src.assets.robots import TK3_ACTION_SCALE, get_tk3_robot_cfg
-from src.assets.robots.tiangong3.tk3_constants import FOOT_GEOM_PATTERN
+from src.assets.robots.tiangong3.tk3_constants import (
+  DELAY_MAX_LAG,
+  DELAY_MIN_LAG,
+  FOOT_GEOM_PATTERN,
+)
 from src.tasks.tracking.mdp import MotionCommandCfg
 from src.tasks.tracking.tracking_env_cfg import make_tracking_env_cfg
+
 
 def tk3_flat_tracking_env_cfg(
   has_state_estimation: bool = False,
@@ -73,10 +77,10 @@ def tk3_flat_tracking_env_cfg(
   cfg.events["base_com"].params["asset_cfg"].body_names = ("pelvis",)
   cfg.events["actuator_delay_reset"] = EventTermCfg(
     mode="reset",
-    func=dr.sync_actuator_delays,
+    func=mdp.sync_actuator_delays,
     params={
       "asset_cfg": SceneEntityCfg("robot"),
-      "lag_range": (0, 4),
+      "lag_range": (DELAY_MIN_LAG, DELAY_MAX_LAG),
     },
   )
 
