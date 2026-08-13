@@ -38,12 +38,28 @@ def get_spec() -> mujoco.MjSpec:
 # Actuator configuration.
 #
 # Armatures are the effective joint armatures in the supplied xSIM MJCF.
-# Effort limits follow its torque-control actuator ctrlrange values. The
-# deployment position actuators are intentionally not retained in the training
-# MJCF: MJLab creates exactly one position actuator for every policy joint.
-NATURAL_FREQ = 5.0 * 2.0 * 3.1415926535
-DAMPING_RATIO = 2.0
+# PD gains match Tiangong3-mjlab. Gains are specified per motor group because a
+# single natural frequency cannot represent the reference leg, ankle, and arm
+# gains simultaneously.
 FRICTIONLOSS = 0.1
+
+STIFFNESS_HIP_YAW = 660.0
+STIFFNESS_HIP_PITCH_ROLL = 900.0
+STIFFNESS_KNEE = 1260.0
+STIFFNESS_ANKLE = 55.0
+STIFFNESS_WAIST = 670.0
+STIFFNESS_SHOULDER_PITCH_ROLL = 100.0
+STIFFNESS_SHOULDER_YAW_ELBOW_PITCH = 90.0
+STIFFNESS_ELBOW_YAW_WRIST = 35.0
+
+DAMPING_HIP_YAW = 42.0
+DAMPING_HIP_PITCH_ROLL = 57.0
+DAMPING_KNEE = 80.0
+DAMPING_ANKLE = 3.4
+DAMPING_WAIST = 41.0
+DAMPING_SHOULDER_PITCH_ROLL = 7.4
+DAMPING_SHOULDER_YAW_ELBOW_PITCH = 5.9
+DAMPING_ELBOW_YAW_WRIST = 2.4
 
 # Command latency in physics timesteps. The lag is drawn once per episode by the
 # ``actuator_delay_reset`` event and held fixed, hence hold_prob=1.0.
@@ -56,11 +72,13 @@ def _position_actuator(
   *,
   armature: float,
   effort_limit: float,
+  stiffness: float,
+  damping: float,
 ) -> BuiltinPositionActuatorCfg:
   return BuiltinPositionActuatorCfg(
     target_names_expr=target_names_expr,
-    stiffness=armature * NATURAL_FREQ**2,
-    damping=2.0 * DAMPING_RATIO * armature * NATURAL_FREQ,
+    stiffness=stiffness,
+    damping=damping,
     effort_limit=effort_limit,
     armature=armature,
     frictionloss=FRICTIONLOSS,
@@ -71,36 +89,74 @@ def _position_actuator(
 
 
 TK3_ACTUATOR_HIP_YAW = _position_actuator(
-  (r"hip_yaw_[lr]_joint",), armature=0.18, effort_limit=142.0
+  (r"hip_yaw_[lr]_joint",),
+  armature=0.18,
+  effort_limit=150.0,
+  stiffness=STIFFNESS_HIP_YAW,
+  damping=DAMPING_HIP_YAW,
 )
 TK3_ACTUATOR_HIP_PITCH_ROLL = _position_actuator(
-  (r"hip_(pitch|roll)_[lr]_joint",), armature=0.24, effort_limit=200.0
+  (r"hip_(pitch|roll)_[lr]_joint",),
+  armature=0.24,
+  effort_limit=235.0,
+  stiffness=STIFFNESS_HIP_PITCH_ROLL,
+  damping=DAMPING_HIP_PITCH_ROLL,
 )
 TK3_ACTUATOR_KNEE = _position_actuator(
-  (r"knee_pitch_[lr]_joint",), armature=0.37, effort_limit=330.0
+  (r"knee_pitch_[lr]_joint",),
+  armature=0.37,
+  effort_limit=400.0,
+  stiffness=STIFFNESS_KNEE,
+  damping=DAMPING_KNEE,
 )
 TK3_ACTUATOR_ANKLE = _position_actuator(
-  (r"ankle_(pitch|roll)_[lr]_joint",), armature=0.032, effort_limit=55.0
+  (r"ankle_(pitch|roll)_[lr]_joint",),
+  armature=0.032,
+  effort_limit=55.0,
+  stiffness=STIFFNESS_ANKLE,
+  damping=DAMPING_ANKLE,
 )
 TK3_ACTUATOR_WAIST_YAW = _position_actuator(
-  (r"waist_yaw_joint",), armature=0.17, effort_limit=91.0
+  (r"waist_yaw_joint",),
+  armature=0.17,
+  effort_limit=91.0,
+  stiffness=STIFFNESS_WAIST,
+  damping=DAMPING_WAIST,
 )
 TK3_ACTUATOR_WAIST_PITCH_ROLL = _position_actuator(
-  (r"waist_(roll|pitch)_joint",), armature=0.17, effort_limit=150.0
+  (r"waist_(roll|pitch)_joint",),
+  armature=0.17,
+  effort_limit=150.0,
+  stiffness=STIFFNESS_WAIST,
+  damping=DAMPING_WAIST,
 )
 TK3_ACTUATOR_SHOULDER_PITCH_ROLL = _position_actuator(
-  (r"shoulder_(pitch|roll)_[lr]_joint",), armature=0.1, effort_limit=90.0
+  (r"shoulder_(pitch|roll)_[lr]_joint",),
+  armature=0.1,
+  effort_limit=90.0,
+  stiffness=STIFFNESS_SHOULDER_PITCH_ROLL,
+  damping=DAMPING_SHOULDER_PITCH_ROLL,
 )
 TK3_ACTUATOR_SHOULDER_YAW_ELBOW_PITCH = _position_actuator(
   (r"(shoulder_yaw|elbow_pitch)_[lr]_joint",),
   armature=0.1,
   effort_limit=50.0,
+  stiffness=STIFFNESS_SHOULDER_YAW_ELBOW_PITCH,
+  damping=DAMPING_SHOULDER_YAW_ELBOW_PITCH,
 )
 TK3_ACTUATOR_ELBOW_YAW = _position_actuator(
-  (r"elbow_yaw_[lr]_joint",), armature=0.1, effort_limit=25.0
+  (r"elbow_yaw_[lr]_joint",),
+  armature=0.1,
+  effort_limit=25.0,
+  stiffness=STIFFNESS_ELBOW_YAW_WRIST,
+  damping=DAMPING_ELBOW_YAW_WRIST,
 )
 TK3_ACTUATOR_WRIST = _position_actuator(
-  (r"wrist_(pitch|roll)_[lr]_joint",), armature=0.0236, effort_limit=40.0
+  (r"wrist_(pitch|roll)_[lr]_joint",),
+  armature=0.0236,
+  effort_limit=40.0,
+  stiffness=STIFFNESS_ELBOW_YAW_WRIST,
+  damping=DAMPING_ELBOW_YAW_WRIST,
 )
 
 TK3_ACTUATORS = (
@@ -168,8 +224,7 @@ def get_tk3_robot_cfg() -> EntityCfg:
   )
 
 
-# One normalized policy-action unit requests one quarter of the maximum
-# quasi-static joint deflection, matching the other velocity tasks.
+# Match the Tiangong3 reference normalized-action convention.
 TK3_ACTION_SCALE: dict[str, float] = {}
 for actuator in TK3_ACTUATORS:
   effort = actuator.effort_limit

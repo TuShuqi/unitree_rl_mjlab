@@ -159,6 +159,9 @@ def tk3_flat_tracking_env_cfg(
     "wrist_roll_l_link",
     "wrist_roll_r_link",
   )
+  cfg.terminations["anchor_pos"].params["threshold"] = 0.15
+  cfg.terminations["anchor_ori"].params["threshold"] = 0.6
+  cfg.terminations["ee_body_pos"].params["threshold"] = 0.15
 
   cfg.rewards["motion_joint_pos"] = RewardTermCfg(
     func=mdp.motion_joint_position_error_exp,
