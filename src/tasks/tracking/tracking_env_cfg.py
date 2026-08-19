@@ -210,12 +210,12 @@ def make_tracking_env_cfg() -> ManagerBasedRlEnvCfg:
   rewards: dict[str, RewardTermCfg] = {
     "motion_global_root_pos": RewardTermCfg(
       func=mdp.motion_global_anchor_position_error_exp,
-      weight=0.5,
+      weight=1,
       params={"command_name": "motion", "std": 0.3},
     ),
     "motion_global_root_ori": RewardTermCfg(
       func=mdp.motion_global_anchor_orientation_error_exp,
-      weight=0.5,
+      weight=1,
       params={"command_name": "motion", "std": 0.4},
     ),
     "motion_body_pos": RewardTermCfg(
@@ -231,7 +231,7 @@ def make_tracking_env_cfg() -> ManagerBasedRlEnvCfg:
     "motion_body_lin_vel": RewardTermCfg(
       func=mdp.motion_global_body_linear_velocity_error_exp,
       weight=1.0,
-      params={"command_name": "motion", "std": 1.0},
+      params={"command_name": "motion", "std": 0.5},
     ),
     "motion_body_ang_vel": RewardTermCfg(
       func=mdp.motion_global_body_angular_velocity_error_exp,
@@ -312,3 +312,23 @@ def make_tracking_env_cfg() -> ManagerBasedRlEnvCfg:
     decimation=4,
     episode_length_s=10.0,
   )
+
+
+def apply_no_dr_eval(cfg: ManagerBasedRlEnvCfg) -> ManagerBasedRlEnvCfg:
+  """Make play/eval deterministic: no events, no obs noise, motion from t=0.
+
+  Default ``play=True`` still keeps startup mass/COM/friction/PD DR and
+  episode delay resampling. Call this when comparing checkpoints.
+  """
+  cfg.episode_length_s = int(1e9)
+  cfg.observations["actor"].enable_corruption = False
+  cfg.events.clear()
+  cfg.terminations.clear()
+
+  motion_cmd = cfg.commands.get("motion")
+  if isinstance(motion_cmd, MotionCommandCfg):
+    motion_cmd.pose_range = {}
+    motion_cmd.velocity_range = {}
+    motion_cmd.joint_position_range = (0.0, 0.0)
+    motion_cmd.sampling_mode = "start"
+  return cfg

@@ -414,7 +414,10 @@ class MotionCommand(CommandTerm):
     )
     self.robot.write_root_state_to_sim(root_state, env_ids=env_ids)
 
-    self.robot.clear_state(env_ids=env_ids)
+    # Clear actuator targets only. Entity.reset()/clear_state() also zeroes
+    # DelayBuffer lags, which would wipe episode-fixed lags set by the reset
+    # event ``actuator_delay_reset`` (command reset runs after that event).
+    self.robot.data.clear_state(env_ids=env_ids)
 
     # CommandManager evaluates terminations before the first command update after
     # reset. Seed the relative targets here so that they never contain the zero

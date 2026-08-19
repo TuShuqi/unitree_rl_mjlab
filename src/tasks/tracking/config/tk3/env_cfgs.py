@@ -54,9 +54,16 @@ def tk3_flat_tracking_env_cfg(
 
   motion_cmd = cfg.commands["motion"]
   assert isinstance(motion_cmd, MotionCommandCfg)
-  # Supply the motion explicitly with --motion-file when training or playing.
   motion_cmd.motion_file = ""
   motion_cmd.adaptive_kernel_size = 5
+  motion_cmd.velocity_range = {
+    "x": (-0.25, 0.25),
+    "y": (-0.25, 0.25),
+    "z": (-0.1, 0.1),
+    "roll": (-0.52 / 2, 0.52 / 2),
+    "pitch": (-0.52 / 2, 0.52 / 2),
+    "yaw": (-0.78 / 2, 0.78 / 2),
+  }
   motion_cmd.anchor_body_name = "pelvis"
   motion_cmd.body_names = (
     "pelvis",
@@ -77,7 +84,20 @@ def tk3_flat_tracking_env_cfg(
 
   cfg.events["base_com"].params["asset_cfg"].body_names = ("pelvis",)
 
+  # Match Tiangong3-mjlab push magnitude (smaller than base VELOCITY_RANGE).
+  cfg.events["push_robot"].params["velocity_range"] = {
+    "x": (-0.25, 0.25),
+    "y": (-0.25, 0.25),
+    "z": (-0.12, 0.12),
+    "roll": (-0.52, 0.52),
+    "pitch": (-0.52, 0.52),
+    "yaw": (-0.78, 0.78),
+  }
+
   # Physics-consistent mass/inertia scale in [0.7, 1.3].
+  # Must run before ``base_com``: ``pseudo_inertia`` rebuilds body_ipos from
+  # defaults (alpha leaves COM unchanged), which would otherwise wipe the
+  # pelvis COM offset sampled by ``base_com``.
   cfg.events["body_mass"] = EventTermCfg(
     mode="startup",
     func=dr.pseudo_inertia,
@@ -87,13 +107,15 @@ def tk3_flat_tracking_env_cfg(
       "distribution": mdp.UNIFORM_MASS_SCALE_DISTRIBUTION,
     },
   )
+  # Re-insert base_com after body_mass so EventManager startup order is correct.
+  cfg.events["base_com"] = cfg.events.pop("base_com")
   cfg.events["joint_armature"] = EventTermCfg(
     mode="startup",
     func=dr.joint_armature,
     params={
       "asset_cfg": SceneEntityCfg("robot", joint_names=(".*",)),
       "operation": "scale",
-      "ranges": (0.7, 1.3),
+      "ranges": (0.8, 1.2),
     },
   )
   cfg.events["pd_gains"] = EventTermCfg(
@@ -110,7 +132,7 @@ def tk3_flat_tracking_env_cfg(
     mode="startup",
     func=dr.joint_friction,
     params={
-      "ranges": (0.001, 0.6),
+      "ranges": (0.001, 0.4),
       "operation": "abs",
     },
   )
@@ -123,13 +145,13 @@ def tk3_flat_tracking_env_cfg(
     params={
       "asset_cfg": SceneEntityCfg("robot", geom_names=COLLISION_GEOM_PATTERN),
       "operation": "abs",
-      "ranges": (0.1, 1.0),
+      "ranges": (0.5, 1.0),
       "shared_random": True,
     },
   )
   cfg.events["foot_friction"].mode = "startup"
   cfg.events["foot_friction"].params["asset_cfg"].geom_names = FOOT_GEOM_PATTERN
-  cfg.events["foot_friction"].params["ranges"] = (0.3, 1.8)
+  cfg.events["foot_friction"].params["ranges"] = (0.6, 1.8)
   cfg.events["foot_friction"].params["shared_random"] = True
   cfg.events["hand_friction"] = EventTermCfg(
     mode="startup",
@@ -137,13 +159,13 @@ def tk3_flat_tracking_env_cfg(
     params={
       "asset_cfg": SceneEntityCfg("robot", geom_names=HAND_GEOM_PATTERN),
       "operation": "abs",
-      "ranges": (0.2, 1.2),
+      "ranges": (0.5, 1.5),
       "shared_random": True,
     },
   )
-  # mjlab 1.5.3 folds delay into ActuatorCfg and clears lag on reset, so we
-  # re-sample a shared 0–4 step command lag here (same intent as Tiangong3's
-  # MotionCommand.sync_actuator_delays path on older mjlab).
+  # mjlab clears DelayBuffer lags on Entity.reset (scene reset). Re-sample a
+  # shared 0–4 step lag here; MotionCommand must only clear targets (not call
+  # Entity.reset) so these lags survive command reset afterward.
   cfg.events["actuator_delay_reset"] = EventTermCfg(
     mode="reset",
     func=mdp.sync_actuator_delays,
@@ -173,9 +195,11 @@ def tk3_flat_tracking_env_cfg(
     weight=0.5,
     params={"command_name": "motion", "std": math.sqrt(5.0)},
   )
+  # Penalize raw PD demand above the rectangular peak effort envelope
+  # (no TN speed derating on this branch).
   cfg.rewards["raw_action_torque_limit"] = RewardTermCfg(
     func=mdp.raw_action_torque_limit_penalty,
-    weight=-2.0,
+    weight=-10.0,
     params={
       "action_name": "joint_pos",
       "asset_cfg": SceneEntityCfg("robot", joint_names=(".*",)),
