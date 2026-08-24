@@ -3,9 +3,6 @@ from typing import cast
 
 import torch
 import wandb
-from rsl_rl.env.vec_env import VecEnv
-from torch import nn
-
 from mjlab.rl import RslRlVecEnvWrapper
 from mjlab.rl.exporter_utils import (
   attach_metadata_to_onnx,
@@ -13,6 +10,9 @@ from mjlab.rl.exporter_utils import (
 )
 from mjlab.rl.runner import MjlabOnPolicyRunner
 from mjlab.tasks.tracking.mdp import MotionCommand
+from rsl_rl.env.vec_env import VecEnv
+from rsl_rl.utils import WandbLogWriter
+from torch import nn
 
 
 class _OnnxMotionModel(nn.Module):
@@ -95,9 +95,10 @@ class MotionTrackingOnPolicyRunner(MjlabOnPolicyRunner):
     filename = policy_path.split("/")[-2] + ".onnx"
     self.export_motion_policy_to_onnx(policy_path, filename)
     self.export_policy_to_onnx(policy_path, "policy.onnx")
-    run_name: str = (
-      wandb.run.name if self.logger.logger_type == "wandb" and wandb.run else "local"
-    )  # type: ignore[assignment]
+    is_wandb = isinstance(self.logger.writer, WandbLogWriter)
+    run_name = (
+      wandb.run.name or "local" if is_wandb and wandb.run is not None else "local"
+    )
     metadata = get_base_metadata(self.env.unwrapped, run_name)
     motion_term = cast(
       MotionCommand, self.env.unwrapped.command_manager.get_term("motion")
@@ -109,7 +110,7 @@ class MotionTrackingOnPolicyRunner(MjlabOnPolicyRunner):
       }
     )
     attach_metadata_to_onnx(os.path.join(policy_path, filename), metadata)
-    if self.logger.logger_type in ["wandb"]:
+    if is_wandb:
       wandb.save(policy_path + filename, base_path=os.path.dirname(policy_path))
       if self.registry_name is not None:
         wandb.run.use_artifact(self.registry_name)  # type: ignore
