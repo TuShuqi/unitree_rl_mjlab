@@ -15,6 +15,4 @@ simulate/build
 
 *pycache*
 .vscode
-*.STL
-datasets
 tests
