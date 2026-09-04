@@ -11,6 +11,7 @@ import tyro
 
 from mjlab.envs import ManagerBasedRlEnv
 from mjlab.rl import MjlabOnPolicyRunner, RslRlVecEnvWrapper
+from mjlab.rl.exporter_utils import attach_metadata_to_onnx, get_base_metadata
 from mjlab.tasks.registry import list_tasks, load_env_cfg, load_rl_cfg, load_runner_cls
 from mjlab.tasks.tracking.mdp import MotionCommandCfg
 from mjlab.utils.os import get_wandb_checkpoint_path
@@ -34,6 +35,8 @@ class PlayConfig:
   viewer: Literal["auto", "native", "viser"] = "auto"
   no_terminations: bool = False
   """Disable all termination conditions (useful for viewing motions with dummy agents)."""
+  export_policy: bool = True
+  """Export the loaded checkpoint's policy to <checkpoint_dir>/exported/policy.onnx for deployment."""
 
   # Internal flag used by demo script.
   _demo_mode: tyro.conf.Suppress[bool] = False
@@ -158,6 +161,26 @@ def run_play(task_id: str, cfg: PlayConfig):
       str(resume_path), load_cfg={"actor": True}, strict=True, map_location=device
     )
     policy = runner.get_inference_policy(device=device)
+
+    if cfg.export_policy:
+      assert resume_path is not None
+      export_dir = resume_path.parent / "exported"
+      export_dir.mkdir(parents=True, exist_ok=True)
+      filename = "policy.onnx"
+      runner.export_policy_to_onnx(str(export_dir), filename)
+      metadata = get_base_metadata(env.unwrapped, resume_path.stem)
+      attach_metadata_to_onnx(str(export_dir / filename), metadata)
+      print(f"[INFO]: Exported deployment policy to {export_dir / filename}")
+
+      if is_tracking_task:
+        from src.tasks.tracking.deploy_cfg import export_deploy_cfg
+      else:
+        from src.tasks.velocity.deploy_cfg import export_deploy_cfg
+      try:
+        filepath = export_deploy_cfg(env.unwrapped, str(export_dir))
+        print(f"[INFO]: Exported deploy config to {filepath}")
+      except (AssertionError, AttributeError, KeyError, RuntimeError) as e:
+        print(f"[WARN]: Skipped deploy.yaml export: {e}")
 
   # Handle "auto" viewer selection.
   if cfg.viewer == "auto":
